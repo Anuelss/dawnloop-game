@@ -6,7 +6,7 @@
 import { BEST_KEY, STEP, VIEW } from './config.js';
 import { createRandom } from './random.js';
 import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
-import { ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_ANCHOR, ACTION_CONFIRM, ACTION_PAUSE, createInput } from './input.js';
 import { createAudio } from './audio.js';
 import { createRenderer } from './render.js';
 import { stageShot } from './shots.js';
@@ -78,6 +78,7 @@ function runGame() {
     last = now;
     const actions = input.takeActions();
     const { run } = game;
+    if (actions & ACTION_ANCHOR && run.mode === MODE_PLAY) game.anchor(input.mouse);
     if (actions & ACTION_CONFIRM && (run.mode === MODE_TITLE || run.mode === MODE_WON || run.mode === MODE_LOST)) {
       game.start();
     } else if (actions & ACTION_PAUSE && run.mode === MODE_PLAY) {

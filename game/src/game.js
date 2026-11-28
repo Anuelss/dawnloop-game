@@ -1,8 +1,9 @@
-// The rules of a run: the sky world, the wanderer, what the inventory carries, the dawn shards
-// found, the clock and the lanterns left. One step advances the body, the reach of the pointer's
-// mine or placement, the particles and the camera.
+// The rules of a run: the sky world, the wanderer, the inventory, the dawn shards, the lanterns,
+// the dawn countdown and its rewind. At dawn the isle returns to the shape generation gave it,
+// except the cells the player anchored with Dawnstone; the inventory crosses the dawn intact.
 import {
-  AIR, BLOCKS, DAWNSOD, HOTBAR, LANTERNS, PLACE_REPEAT, PLAYER, SHARDS, SHARDSTONE, STARTING, STEP, TILE, UMBER, VIEW, WORLD,
+  AIR, ANCHOR_MAX, BLOCKS, DAWNSTONE, DAWNSOD, DAWN_LENGTH, HOTBAR, LANTERNS, PLACE_REPEAT, PLAYER, REWIND_TIME, SHARDS,
+  SHARDSTONE, STARTING, STEP, TILE, UMBER, VIEW, WORLD,
 } from './config.js';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
@@ -11,6 +12,7 @@ import { createParticles } from './particles.js';
 export const MODE_TITLE = 'title';
 export const MODE_PLAY = 'play';
 export const MODE_PAUSED = 'paused';
+export const MODE_REWIND = 'rewind';
 export const MODE_WON = 'won';
 export const MODE_LOST = 'lost';
 
@@ -18,9 +20,14 @@ export function createGame(random, audio) {
   const world = createWorld(random);
   const player = createPlayer(world);
   const particles = createParticles();
+  const anchored = new Set();
   const run = {
     mode: MODE_TITLE,
     time: 0,
+    day: 1,
+    dawnTimer: DAWN_LENGTH,
+    rewindProgress: 0,
+    rewindApplied: false,
     shards: 0,
     slot: 0,
     carried: {},
@@ -45,11 +52,16 @@ export function createGame(random, audio) {
 
   function reset() {
     world.generate();
+    anchored.clear();
     spawn.x = 46;
     spawn.y = world.topAt(spawn.x);
     player.spawn(spawn.x);
     Object.assign(run, {
       time: 0,
+      day: 1,
+      dawnTimer: DAWN_LENGTH,
+      rewindProgress: 0,
+      rewindApplied: false,
       shards: 0,
       slot: 0,
       carried: { ...STARTING },
@@ -99,12 +111,22 @@ export function createGame(random, audio) {
     return BLOCKS[id]?.name ?? 'Sky';
   }
 
+  function isAnchored(cx, cy) {
+    if (cx < 0 || cy < 0 || cx >= world.width || cy >= world.height) return false;
+    return anchored.has(cy * world.width + cx);
+  }
+
+  function anchoredCount() {
+    return anchored.size;
+  }
+
   /** Dig a cell and book what it leaves; true when a block was removed. */
   function digAt(cx, cy) {
     if (!player.reaches(cx, cy)) return false;
     const id = world.dig(cx, cy);
     if (id === AIR) return false;
     run.dug += 1;
+    anchored.delete(cy * world.width + cx);
     const block = BLOCKS[id];
     particles.blockBreak(cx, cy, block);
     if (id === SHARDSTONE) {
@@ -137,6 +159,73 @@ export function createGame(random, audio) {
     return true;
   }
 
+  /**
+   * Spend one Dawnstone to anchor the connected run of player-placed blocks at (cx, cy), up to
+   * ANCHOR_MAX of them. Anchored cells keep their blocks through the dawn rewind.
+   */
+  function anchorAt(cx, cy) {
+    const id = world.get(cx, cy);
+    if (id === AIR) {
+      say('Aim at a block you placed.');
+      return false;
+    }
+    if (id === world.originalAt(cx, cy)) {
+      say('Only blocks you placed can be anchored.');
+      return false;
+    }
+    if (!player.reaches(cx, cy)) {
+      say('Too far to anchor.');
+      return false;
+    }
+    if ((run.carried[DAWNSTONE] ?? 0) <= 0) {
+      say('No Dawnstone left to anchor with.');
+      return false;
+    }
+
+    const cells = [];
+    const seen = new Set([cy * world.width + cx]);
+    const stack = [{ x: cx, y: cy }];
+    while (stack.length > 0 && cells.length < ANCHOR_MAX) {
+      const cell = stack.pop();
+      const cellId = world.get(cell.x, cell.y);
+      if (cellId === AIR || cellId === world.originalAt(cell.x, cell.y)) continue;
+      cells.push(cell);
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+        const nx = cell.x + dx;
+        const ny = cell.y + dy;
+        const key = ny * world.width + nx;
+        if (!seen.has(key) && nx >= 0 && ny >= 0 && nx < world.width && ny < world.height) {
+          seen.add(key);
+          stack.push({ x: nx, y: ny });
+        }
+      });
+    }
+
+    let added = 0;
+    cells.forEach((cell) => {
+      const key = cell.y * world.width + cell.x;
+      if (!anchored.has(key)) {
+        anchored.add(key);
+        added += 1;
+      }
+    });
+    if (added === 0) {
+      say('This structure is already anchored.');
+      return false;
+    }
+    run.carried[DAWNSTONE] -= 1;
+    particles.anchor(cells);
+    audio.anchor();
+    say(`Anchored ${added} block${added === 1 ? '' : 's'} against the dawn.`, 3.2);
+    return true;
+  }
+
+  /** Anchor the structure under a point of the screen (what pressing F does). */
+  function anchor(mouse) {
+    const cell = cellAt(mouse.x, mouse.y);
+    return anchorAt(cell.x, cell.y);
+  }
+
   /** The mining progress at a cell, 0 to 1, for the crack overlay. */
   function mineFraction() {
     const target = run.mineTarget;
@@ -163,10 +252,58 @@ export function createGame(random, audio) {
     say(`A lantern went out. ${run.lanterns} left.`, 3);
   }
 
-  /** One step of play. */
+  /** The rewind itself: put the isle back and stand the wanderer at the day's start. */
+  function applyRewind() {
+    world.rewind(anchored);
+    run.mineTarget = null;
+    run.mineProgress = 0;
+    player.spawn(spawn.x);
+    snapCamera();
+    particles.rewindBurst(player.body.x, player.body.y);
+  }
+
+  function beginRewind() {
+    run.mode = MODE_REWIND;
+    run.rewindProgress = 0;
+    run.rewindApplied = false;
+    run.mineTarget = null;
+    run.mineProgress = 0;
+    particles.rewindBurst(camera.x / TILE + VIEW.width / TILE / 2, camera.y / TILE + VIEW.height / TILE / 2);
+    audio.rewind();
+  }
+
+  function stepRewind(dt) {
+    run.rewindProgress += dt / REWIND_TIME;
+    if (!run.rewindApplied && run.rewindProgress >= 0.42) {
+      applyRewind();
+      run.rewindApplied = true;
+    }
+    particles.update(dt);
+    if (run.rewindProgress >= 1) {
+      run.rewindProgress = 0;
+      run.rewindApplied = false;
+      run.mode = MODE_PLAY;
+      run.day += 1;
+      run.dawnTimer = DAWN_LENGTH;
+      audio.renew();
+      say(run.day === 2 ? 'Dawn. The isle remembers its first shape.' : `Dawn ${run.day}. The isle rewinds once more.`, 4);
+    }
+  }
+
+  /** One step of play (or of the dawn rewind). */
   function step(dt, controls) {
+    if (run.mode === MODE_REWIND) {
+      stepRewind(dt);
+      return;
+    }
     if (run.mode !== MODE_PLAY) return;
+
     run.time += dt;
+    run.dawnTimer = Math.max(0, run.dawnTimer - dt);
+    if (run.dawnTimer === 0) {
+      beginRewind();
+      return;
+    }
     run.messageTime = Math.max(0, run.messageTime - dt);
     if (run.messageTime === 0) run.message = '';
     run.placeCooldown = Math.max(0, run.placeCooldown - dt);
@@ -220,13 +357,13 @@ export function createGame(random, audio) {
 
     particles.update(dt);
     if (player.body.y > world.height + 1) fall();
-    if (run.mode === MODE_PLAY) follow(run.mode === MODE_PLAY ? 0.16 : 0.06);
+    if (run.mode === MODE_PLAY) follow(0.16);
   }
 
   function start() {
     reset();
     run.mode = MODE_PLAY;
-    say('Find the dawn shards. Build your way across the sky.', 4);
+    say('Find the dawn shards. Anchor what must survive the dawn.', 4);
   }
 
   reset();
@@ -245,6 +382,11 @@ export function createGame(random, audio) {
     cellAt,
     digAt,
     placeAt,
+    anchor,
+    anchorAt,
+    applyRewind,
+    isAnchored,
+    anchoredCount,
     blockName,
     mineFraction,
     block: (id) => BLOCKS[id],

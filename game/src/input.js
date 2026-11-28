@@ -3,6 +3,7 @@
 // slot; Space, Enter, P and Escape are one-shot presses queued for the loop.
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
+export const ACTION_ANCHOR = 4;
 
 export function createInput(canvas, view) {
   const held = new Set();
@@ -22,6 +23,7 @@ export function createInput(canvas, view) {
     if (!event.repeat) {
       if (event.code === 'Space' || event.code === 'Enter') actions |= ACTION_CONFIRM;
       if (event.code === 'KeyP' || event.code === 'Escape') actions |= ACTION_PAUSE;
+      if (event.code === 'KeyF') actions |= ACTION_ANCHOR;
       if (/^Digit[1-6]$/.test(event.code)) slot = Number(event.code.slice(5)) - 1;
     }
     held.add(event.code);

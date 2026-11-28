@@ -14,6 +14,14 @@ export const WORLD = { width: 168, height: 94, skyTop: 10 };
 export const SHARDS = 8;
 /** The three lanterns a wanderer carries: each fall into the void costs one. */
 export const LANTERNS = 3;
+/** Seconds of play before the dawn rewinds the isle. */
+export const DAWN_LENGTH = 75;
+/** How long the rewind transition runs, in seconds. */
+export const REWIND_TIME = 2.4;
+/** The last seconds of the cycle, when the HUD warns. */
+export const DAWN_WARNING = 10;
+/** The most connected blocks one Dawnstone can anchor at once. */
+export const ANCHOR_MAX = 72;
 
 export const AIR = 0;
 export const DAWNSOD = 1;
@@ -24,6 +32,7 @@ export const VEILLEAF = 5;
 export const CLOUDSTONE = 6;
 export const SHARDSTONE = 7;
 export const ROOTSTONE = 8;
+export const DAWNSTONE = 9;
 
 /**
  * Each block kind: its name, its three shading colours, whether it is solid ground, how many seconds
@@ -40,13 +49,14 @@ export const BLOCKS = [
   { name: 'Cloudstone', solid: true, hardness: 0.3, base: '#c8dcea', light: '#eef7ff', dark: '#9ab8cd', drops: CLOUDSTONE, glow: false },
   { name: 'Shardstone', solid: true, hardness: 0.8, base: '#46556f', light: '#8ff5dc', dark: '#2c3748', drops: SHARDSTONE, glow: true },
   { name: 'Rootstone', solid: true, hardness: null, base: '#3a2c4e', light: '#5a4870', dark: '#241a33', drops: null, glow: false },
+  { name: 'Dawnstone', solid: true, hardness: 0.9, base: '#4a4234', light: '#ffcf6a', dark: '#2e2922', drops: DAWNSTONE, glow: true },
 ];
 
 /** The blocks the hotbar offers, in slot order (keys 1 to 6, or the mouse wheel). */
 export const HOTBAR = [UMBER, PALESLATE, DUSKWOOD, VEILLEAF, CLOUDSTONE, SHARDSTONE];
 
 /** What a wanderer sets out with: enough to bridge a gap, not enough to forget the mines. */
-export const STARTING = { [UMBER]: 24, [PALESLATE]: 12, [DUSKWOOD]: 6, [VEILLEAF]: 0, [CLOUDSTONE]: 6, [SHARDSTONE]: 0 };
+export const STARTING = { [UMBER]: 24, [PALESLATE]: 12, [DUSKWOOD]: 6, [VEILLEAF]: 0, [CLOUDSTONE]: 6, [SHARDSTONE]: 0, [DAWNSTONE]: 2 };
 
 export const PLAYER = {
   width: 0.78,

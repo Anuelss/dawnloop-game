@@ -60,6 +60,22 @@ export function createAudio() {
     source.stop(t + duration);
   }
 
+  function sweep(from, to, duration, type, volume, delay = 0) {
+    if (muted || !ensure()) return;
+    const t = context.currentTime + delay;
+    const osc = context.createOscillator();
+    const gain = context.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + duration);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(gain).connect(master);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  }
+
   return {
     unlock: ensure,
     toggleMute() {
@@ -95,6 +111,20 @@ export function createAudio() {
     },
     win() {
       [523, 659, 784, 1047].forEach((freq, i) => tone(freq, 0.5, 'triangle', 0.1, i * 0.13));
+    },
+    anchor() {
+      tone(520, 0.16, 'triangle', 0.09);
+      tone(780, 0.3, 'triangle', 0.08, 0.09);
+      tone(1040, 0.34, 'sine', 0.05, 0.18);
+    },
+    /** A falling then rising sweep: time being pulled backwards and the day starting again. */
+    rewind() {
+      sweep(1500, 80, 1.2, 'sawtooth', 0.055);
+      sweep(90, 1200, 0.8, 'sine', 0.06, 1.1);
+      thump(1.1, 0.14, 2400);
+    },
+    renew() {
+      [392, 523, 659].forEach((freq, i) => tone(freq, 0.9, 'sine', 0.06, i * 0.1));
     },
     click() {
       tone(540, 0.05, 'square', 0.04);

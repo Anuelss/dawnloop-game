@@ -1,8 +1,8 @@
 // The screenshot scenes behind ?shot=start|play|build|end&seed=N. Each starts from the seed's own
 // world and sets the scene through the game's real state (walking, mining, placing, particles), so
 // the same seed always paints the same frame.
-import { CLOUDSTONE, DUSKWOOD, HOTBAR, PALESLATE, PLAYER, SHARDS, STEP, UMBER, VEILLEAF } from './config.js';
-import { MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
+import { CLOUDSTONE, DAWNSTONE, DUSKWOOD, HOTBAR, PALESLATE, PLAYER, SHARDS, STEP, UMBER, VEILLEAF } from './config.js';
+import { MODE_PLAY, MODE_REWIND, MODE_TITLE, MODE_WON } from './game.js';
 
 /** Let the real rules run for `seconds`, optionally holding controls. */
 function play(game, seconds, controls = {}) {
@@ -13,8 +13,8 @@ function play(game, seconds, controls = {}) {
 /** The right rim of the starting island, and the row its ground surface sits on. */
 function mainIslandEdge(game) {
   let edge = 58;
-  while (edge < 80 && game.world.topAt(edge) < 70) edge += 1;
-  return { edge, row: game.world.topAt(edge - 1) };
+  while (edge < 80 && game.world.state.surface[edge] < 70) edge += 1;
+  return { edge, row: game.world.state.surface[edge - 1] };
 }
 
 /** Lay a bridge of blocks out from the starting island, the way a player would build one. */
@@ -42,6 +42,7 @@ function buildBridge(game) {
   body.vy = 0;
   body.onGround = true;
   game.snapCamera();
+  return { edge, row };
 }
 
 /** A stepped lookout of paleslate and duskwood on the starting island. */
@@ -74,6 +75,12 @@ function buildLookout(game) {
   game.snapCamera();
 }
 
+/** Anchor the structure directly under the wanderer's feet. */
+function anchorHere(game) {
+  const body = game.player.body;
+  return game.anchorAt(Math.floor(body.x + PLAYER.width / 2), Math.floor(body.y + PLAYER.height + 0.6));
+}
+
 /**
  * Set `game` to the named screenshot scene (start, play, build or end; anything else is start) and
  * return the best time the screen shows.
@@ -84,10 +91,12 @@ export function stageShot(name, game) {
     game.run.mode = MODE_PLAY;
     play(game, 0.4);
     buildBridge(game);
+    anchorHere(game);
     game.run.shards = 2;
     game.run.time = 76;
+    game.run.dawnTimer = 8.4;
     game.run.slot = HOTBAR.indexOf(UMBER);
-    game.run.message = 'Two shards found. One more isle to bridge.';
+    game.run.message = 'Bridge anchored. It will outlast the dawn.';
     game.run.messageTime = 6;
     game.particles.sparkle(66, 37);
     game.particles.sparkle(80, 34);
@@ -97,39 +106,51 @@ export function stageShot(name, game) {
     game.run.mode = MODE_PLAY;
     play(game, 0.4);
     buildLookout(game);
+    anchorHere(game);
+    buildBridge(game);
     game.run.shards = 4;
     game.run.time = 149;
     game.run.dug = 38;
+    game.run.dawnTimer = 0;
     game.run.slot = HOTBAR.indexOf(PALESLATE);
     game.run.carried[VEILLEAF] = 6;
-    game.run.message = 'Dawn shard 4 of 8';
-    game.run.messageTime = 6;
-    game.particles.sparkle(63, 30);
+    // Pull the day back for the frame: the bridge is gone, the anchored lookout remains.
+    game.applyRewind();
+    game.camera.x -= 130;
+    game.run.mode = MODE_REWIND;
+    game.run.rewindProgress = 0.47;
+    game.run.rewindApplied = true;
+    game.particles.rewindBurst(game.player.body.x + 12, game.player.body.y - 8);
+    game.run.message = '';
     return 0;
   }
   if (name === 'end') {
     game.run.mode = MODE_PLAY;
     play(game, 0.4);
     buildBridge(game);
+    anchorHere(game);
+    game.run.day = 3;
     game.run.shards = SHARDS;
     game.run.time = 232;
     game.run.dug = 74;
     game.run.placed = 41;
     game.run.falls = 1;
     game.run.lanterns = 2;
+    game.run.dawnTimer = 61;
     game.run.mode = MODE_WON;
     return 0;
   }
   // The title screen: the wanderer out on a fresh bridge, the sun coming up behind.
   play(game, 0.3);
-  buildBridge(game);
-  const { edge, row } = mainIslandEdge(game);
+  const { edge, row } = buildBridge(game);
+  anchorHere(game);
   const body = game.player.body;
   body.x = edge + 8;
   body.y = row - PLAYER.height - 0.02;
   body.onGround = true;
   game.snapCamera();
   game.camera.x -= 250;
+  game.run.carried[DAWNSTONE] = 2;
   game.run.mode = MODE_TITLE;
   return 0;
 }
