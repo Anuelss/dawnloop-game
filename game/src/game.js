@@ -2,8 +2,8 @@
 // the dawn countdown and its rewind. At dawn the isle returns to the shape generation gave it,
 // except the cells the player anchored with Dawnstone; the inventory crosses the dawn intact.
 import {
-  AIR, ANCHOR_MAX, BLOCKS, DAWNSTONE, DAWNSOD, DAWN_LENGTH, HOTBAR, LANTERNS, PLACE_REPEAT, PLAYER, REWIND_TIME, SHARDS,
-  SHARDSTONE, STARTING, STEP, TILE, UMBER, VIEW, WORLD,
+  AIR, ANCHOR_MAX, BLOCKS, DAWNSTONE, DAWNSOD, DAWN_LENGTH, DAWN_URGENT, DAWN_WARNING, HOTBAR, LANTERNS, PLACE_REPEAT, PLAYER,
+  REWIND_TIME, SHARDS, SHARDSTONE, SHARD_DAWNSTONE, STARTING, STEP, TILE, UMBER, VIEW, WORLD,
 } from './config.js';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
@@ -28,6 +28,8 @@ export function createGame(random, audio) {
     dawnTimer: DAWN_LENGTH,
     rewindProgress: 0,
     rewindApplied: false,
+    dawnWarnStage: 0,
+    anchorFlash: 0,
     shards: 0,
     slot: 0,
     carried: {},
@@ -62,6 +64,8 @@ export function createGame(random, audio) {
       dawnTimer: DAWN_LENGTH,
       rewindProgress: 0,
       rewindApplied: false,
+      dawnWarnStage: 0,
+      anchorFlash: 0,
       shards: 0,
       slot: 0,
       carried: { ...STARTING },
@@ -132,9 +136,10 @@ export function createGame(random, audio) {
     if (id === SHARDSTONE) {
       run.shards += 1;
       run.carried[SHARDSTONE] = (run.carried[SHARDSTONE] ?? 0) + 1;
+      run.carried[DAWNSTONE] = (run.carried[DAWNSTONE] ?? 0) + SHARD_DAWNSTONE;
       particles.shard(cx, cy);
       audio.shard();
-      say(run.shards === SHARDS ? 'The last shard! Daybreak is near.' : `Dawn shard ${run.shards} of ${SHARDS}`);
+      say(run.shards === SHARDS ? 'The last shard! DAYBREAK is here.' : `Dawn shard ${run.shards} of ${SHARDS}  ·  +1 Dawnstone`);
       if (run.shards >= SHARDS) {
         run.mode = MODE_WON;
         audio.win();
@@ -214,9 +219,10 @@ export function createGame(random, audio) {
       return false;
     }
     run.carried[DAWNSTONE] -= 1;
+    run.anchorFlash = 0.45;
     particles.anchor(cells);
     audio.anchor();
-    say(`Anchored ${added} block${added === 1 ? '' : 's'} against the dawn.`, 3.2);
+    say(`Anchored ${added} block${added === 1 ? '' : 's'}  ·  they outlive the dawn`, 3.2);
     return true;
   }
 
@@ -285,8 +291,10 @@ export function createGame(random, audio) {
       run.mode = MODE_PLAY;
       run.day += 1;
       run.dawnTimer = DAWN_LENGTH;
+      run.dawnWarnStage = 0;
       audio.renew();
-      say(run.day === 2 ? 'Dawn. The isle remembers its first shape.' : `Dawn ${run.day}. The isle rewinds once more.`, 4);
+      const held = anchoredCount();
+      say(held > 0 ? `Day ${run.day}. ${held} anchored block${held === 1 ? '' : 's'} held the isle.` : `Day ${run.day}. The isle remembers its first shape.`, 4);
     }
   }
 
@@ -299,10 +307,20 @@ export function createGame(random, audio) {
     if (run.mode !== MODE_PLAY) return;
 
     run.time += dt;
+    run.anchorFlash = Math.max(0, run.anchorFlash - dt);
     run.dawnTimer = Math.max(0, run.dawnTimer - dt);
     if (run.dawnTimer === 0) {
       beginRewind();
       return;
+    }
+    if (run.dawnWarnStage === 0 && run.dawnTimer <= DAWN_WARNING) {
+      run.dawnWarnStage = 1;
+      say(`Dawn in ${Math.ceil(run.dawnTimer)}s  ·  anchor what must last`, 3.2);
+      audio.warn();
+    } else if (run.dawnWarnStage === 1 && run.dawnTimer <= DAWN_URGENT) {
+      run.dawnWarnStage = 2;
+      say('Dawn in 5s — the isle is about to rewind!', 2.6);
+      audio.warn();
     }
     run.messageTime = Math.max(0, run.messageTime - dt);
     if (run.messageTime === 0) run.message = '';
@@ -363,7 +381,7 @@ export function createGame(random, audio) {
   function start() {
     reset();
     run.mode = MODE_PLAY;
-    say('Find the dawn shards. Anchor what must survive the dawn.', 4);
+    say('Gather 8 dawn shards and reach DAYBREAK. Anchor a build before the dawn.', 5);
   }
 
   reset();

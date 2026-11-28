@@ -32,7 +32,7 @@ function readBest() {
 
 function runShot(name) {
   const best = stageShot(name, game);
-  const mouse = { x: VIEW.width / 2 + 60, y: VIEW.height / 2 + 20 };
+  const mouse = game.shotMouse ?? { x: VIEW.width / 2 + 60, y: VIEW.height / 2 + 20 };
   let painted = 0;
   function paint() {
     renderer.draw(game, mouse, best, false);

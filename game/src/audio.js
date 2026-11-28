@@ -117,6 +117,11 @@ export function createAudio() {
       tone(780, 0.3, 'triangle', 0.08, 0.09);
       tone(1040, 0.34, 'sine', 0.05, 0.18);
     },
+    /** Two soft pulses when the dawn countdown reaches a warning. */
+    warn() {
+      tone(760, 0.12, 'square', 0.05);
+      tone(560, 0.18, 'square', 0.045, 0.16);
+    },
     /** A falling then rising sweep: time being pulled backwards and the day starting again. */
     rewind() {
       sweep(1500, 80, 1.2, 'sawtooth', 0.055);

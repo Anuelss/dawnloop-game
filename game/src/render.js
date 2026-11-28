@@ -283,6 +283,17 @@ export function createRenderer(canvas) {
         g.fillRect(px + 8, py, w - 18, 10);
       }
     });
+
+    // The last seconds of the day warm the whole sky toward the dawn.
+    const { run } = game;
+    if ((run.mode === MODE_PLAY || run.mode === MODE_PAUSED) && run.dawnTimer <= DAWN_WARNING + 8) {
+      const warmth = Math.min(1, (DAWN_WARNING + 8 - run.dawnTimer) / (DAWN_WARNING + 8));
+      const warm = g.createLinearGradient(0, VIEW.height * 0.3, 0, VIEW.height);
+      warm.addColorStop(0, 'rgba(255, 170, 110, 0)');
+      warm.addColorStop(1, `rgba(255, 146, 88, ${0.26 * warmth})`);
+      g.fillStyle = warm;
+      g.fillRect(0, 0, VIEW.width, VIEW.height);
+    }
   }
 
   // ---------------------------------------------------------------- world tiles
@@ -457,10 +468,22 @@ export function createRenderer(canvas) {
     const canMine = id !== AIR && game.hardness(id) !== null;
     const carried = game.run.carried[HOTBAR[game.run.slot]] ?? 0;
     const canPlace = id === AIR && carried > 0;
+    const placed = id !== AIR && id !== game.world.originalAt(cell.x, cell.y);
+    const anchored = game.isAnchored(cell.x, cell.y);
+    const stone = game.run.carried[DAWNSTONE] ?? 0;
 
     g.save();
+
+    // A ghost of the block that a right click would place.
+    if (canPlace && reachable) {
+      g.globalAlpha = 0.4;
+      g.drawImage(spriteFor(HOTBAR[game.run.slot], true, cell.x, cell.y), sx, sy);
+      g.globalAlpha = 1;
+    }
+
     g.lineWidth = 2;
-    g.strokeStyle = reachable && (canMine || canPlace) ? 'rgba(255, 240, 210, 0.9)' : 'rgba(255, 240, 210, 0.25)';
+    if (placed && !anchored && reachable) g.strokeStyle = 'rgba(255, 214, 130, 0.95)';
+    else g.strokeStyle = reachable && (canMine || canPlace) ? 'rgba(255, 240, 210, 0.9)' : 'rgba(255, 240, 210, 0.25)';
     const len = 7;
     [[0, 0, 1, 1], [1, 0, -1, 1], [0, 1, 1, -1], [1, 1, -1, -1]].forEach(([cx, cy, dx, dy]) => {
       g.beginPath();
@@ -474,36 +497,51 @@ export function createRenderer(canvas) {
     if (fraction > 0) {
       const target = game.run.mineTarget;
       if (target && target.x === cell.x && target.y === cell.y) {
+        g.fillStyle = `rgba(255, 246, 214, ${0.05 + fraction * 0.12})`;
+        g.fillRect(sx, sy, TILE, TILE);
         const stages = Math.min(4, Math.floor(fraction * 4) + 1);
         g.strokeStyle = 'rgba(20, 12, 30, 0.8)';
         g.lineWidth = 2;
         for (let i = 0; i < stages; i += 1) {
-          const ox = 6 + hash2(cell.x * 5 + i, cell.y) * 18;
-          const oy = 6 + hash2(cell.x, cell.y * 7 + i) * 18;
+          const ox = sx + 6 + hash2(cell.x * 5 + i, cell.y) * 18;
+          const oy = sy + 6 + hash2(cell.x, cell.y * 7 + i) * 18;
           g.beginPath();
           g.moveTo(ox, oy);
           g.lineTo(ox + 5 + hash2(i, cell.y) * 6, oy + 3);
           g.lineTo(ox + 2, oy + 9);
           g.stroke();
         }
+
+        // A clock of progress just above the block: how much longer to hold.
+        const arcX = sx + TILE / 2;
+        const arcY = sy - 15;
+        g.lineWidth = 4;
+        g.strokeStyle = 'rgba(20, 12, 30, 0.6)';
+        g.beginPath();
+        g.arc(arcX, arcY, 9, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = '#ffd479';
+        g.beginPath();
+        g.arc(arcX, arcY, 9, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
+        g.stroke();
       }
     }
 
-    // A quiet F badge where one Dawnstone would anchor the aimed structure.
-    const placed = id !== AIR && id !== game.world.originalAt(cell.x, cell.y);
-    if (placed && reachable && !game.isAnchored(cell.x, cell.y) && (game.run.carried[DAWNSTONE] ?? 0) > 0) {
-      g.fillStyle = 'rgba(26, 18, 38, 0.82)';
-      g.strokeStyle = 'rgba(255, 207, 106, 0.8)';
+    // The anchor prompt: one Dawnstone keeps this whole structure past the dawn.
+    if (placed && reachable && !anchored && stone > 0) {
+      const pulse = 0.75 + Math.sin(performance.now() / 220) * 0.2;
+      g.fillStyle = 'rgba(26, 18, 38, 0.86)';
+      g.strokeStyle = `rgba(255, 207, 106, ${pulse})`;
       g.lineWidth = 1.5;
       g.beginPath();
-      if (g.roundRect) g.roundRect(sx + TILE / 2 - 13, sy - 22, 26, 20, 6);
-      else g.rect(sx + TILE / 2 - 13, sy - 22, 26, 20);
+      if (g.roundRect) g.roundRect(sx + TILE / 2 - 39, sy - 24, 78, 21, 6);
+      else g.rect(sx + TILE / 2 - 39, sy - 24, 78, 21);
       g.fill();
       g.stroke();
       g.fillStyle = '#ffd479';
-      g.font = `bold 13px ${NUM_FONT}`;
+      g.font = `bold 11px ${NUM_FONT}`;
       g.textAlign = 'center';
-      g.fillText('F', sx + TILE / 2, sy - 8);
+      g.fillText('F  ANCHOR', sx + TILE / 2, sy - 9);
     }
     g.restore();
   }
@@ -583,9 +621,9 @@ export function createRenderer(canvas) {
     g.textAlign = 'center';
     const text = game.run.message;
     const w = g.measureText(text).width + 44;
-    panel(VIEW.width / 2 - w / 2, 104, w, 42, 21, 'rgba(26, 18, 38, 0.72)');
+    panel(VIEW.width / 2 - w / 2, 150, w, 42, 21, 'rgba(26, 18, 38, 0.78)');
     g.fillStyle = '#ffe9c8';
-    g.fillText(text, VIEW.width / 2, 132);
+    g.fillText(text, VIEW.width / 2, 178);
     g.restore();
   }
 
@@ -610,41 +648,49 @@ export function createRenderer(canvas) {
   function drawDawnClock(game) {
     const { run } = game;
     const warning = run.dawnTimer <= DAWN_WARNING;
+    const urgent = run.dawnTimer <= 5;
     const pulse = warning ? 0.6 + 0.4 * Math.abs(Math.sin(performance.now() / 170)) : 1;
-    const left = VIEW.width / 2 - 138;
-    panel(left, 14, 276, 70, 12, 'rgba(26, 18, 38, 0.82)', warning ? `rgba(255, 130, 100, ${0.4 + pulse * 0.35})` : 'rgba(255, 210, 160, 0.3)');
-    const sunX = left + 30;
-    const sunY = 44;
-    g.fillStyle = warning ? `rgba(255, 140, 100, ${pulse})` : '#ffd479';
+    const left = VIEW.width / 2 - 150;
+    panel(left, 12, 300, 82, 12, 'rgba(26, 18, 38, 0.85)', warning ? `rgba(255, 130, 100, ${0.4 + pulse * 0.4})` : 'rgba(255, 210, 160, 0.32)');
+    const sunX = left + 31;
+    const sunY = 42;
+    g.fillStyle = urgent ? `rgba(255, 120, 86, ${pulse})` : warning ? `rgba(255, 150, 104, ${pulse})` : '#ffd479';
     g.beginPath();
-    g.arc(sunX, sunY, 9, 0, Math.PI * 2);
+    g.arc(sunX, sunY, 10, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = 'rgba(255, 246, 214, 0.95)';
     g.beginPath();
     g.arc(sunX, sunY, 4, 0, Math.PI * 2);
     g.fill();
     g.textAlign = 'left';
-    g.fillStyle = warning ? '#ffb08a' : 'rgba(255, 233, 200, 0.7)';
-    g.font = `12px ${NUM_FONT}`;
-    g.fillText('DAWN IN', left + 48, 34);
+    g.fillStyle = warning ? '#ffb08a' : 'rgba(255, 233, 200, 0.72)';
+    g.font = `bold 12px ${NUM_FONT}`;
+    g.fillText('DAWN IN', left + 50, 32);
     g.fillStyle = warning ? '#ffb08a' : '#ffe9c8';
-    g.font = `bold 27px ${NUM_FONT}`;
-    g.fillText(formatTime(Math.ceil(run.dawnTimer)), left + 48, 61);
+    g.font = `bold 30px ${NUM_FONT}`;
+    g.fillText(formatTime(Math.ceil(run.dawnTimer)), left + 50, 62);
     g.fillStyle = 'rgba(255, 233, 200, 0.9)';
     g.font = `bold 15px ${NUM_FONT}`;
     g.textAlign = 'right';
-    g.fillText(`DAY ${run.day}`, left + 252, 34);
-    const barW = 200;
+    g.fillText(`DAY ${run.day}`, left + 280, 32);
+    const barW = 224;
     g.fillStyle = 'rgba(255, 233, 200, 0.14)';
-    g.fillRect(left + 48, 70, barW, 4);
-    g.fillStyle = warning ? '#ff9a7a' : '#ffd479';
-    g.fillRect(left + 48, 70, barW * Math.max(0, Math.min(1, run.dawnTimer / DAWN_LENGTH)), 4);
+    g.fillRect(left + 50, 68, barW, 5);
+    const bar = g.createLinearGradient(left + 50, 0, left + 50 + barW, 0);
+    bar.addColorStop(0, warning ? '#ff9a7a' : '#ffd479');
+    bar.addColorStop(1, warning ? '#ff7a6a' : '#ffb36a');
+    g.fillStyle = bar;
+    g.fillRect(left + 50, 68, barW * Math.max(0, Math.min(1, run.dawnTimer / DAWN_LENGTH)), 5);
+    g.textAlign = 'left';
+    g.fillStyle = 'rgba(255, 214, 130, 0.75)';
+    g.font = `10px ${NUM_FONT}`;
+    g.fillText(`${SHARDS} SHARDS → DAYBREAK`, left + 50, 86);
   }
 
   function drawHud(game, muted) {
     const { run } = game;
-    // Top-left: shards, lanterns, Dawnstone, the day's clock.
-    panel(18, 16, 300, 112, 12);
+    // Top-left: shards and the goal, lanterns, Dawnstone, anchors, the day's clock.
+    panel(18, 16, 320, 124, 12);
     drawShardIcon(50, 44, 11, Math.sin(run.time * 2) * 0.03);
     g.textAlign = 'left';
     g.fillStyle = '#eafffa';
@@ -653,24 +699,29 @@ export function createRenderer(canvas) {
     g.fillStyle = 'rgba(234, 255, 250, 0.6)';
     g.font = `15px ${NUM_FONT}`;
     g.fillText(`/ ${SHARDS} shards`, 92, 51);
-    for (let i = 0; i < 3; i += 1) drawLanternPip(240 + i * 22, 44, i < run.lanterns);
-    drawDawnstoneIcon(50, 78, 8);
+    for (let i = 0; i < 3; i += 1) drawLanternPip(256 + i * 21, 44, i < run.lanterns);
+    drawDawnstoneIcon(50, 82, 8);
     g.fillStyle = '#ffd479';
     g.font = `bold 18px ${NUM_FONT}`;
-    g.fillText(`${run.carried[DAWNSTONE] ?? 0}`, 68, 84);
+    g.fillText(`${run.carried[DAWNSTONE] ?? 0}`, 68, 88);
     g.fillStyle = 'rgba(255, 233, 200, 0.6)';
     g.font = `14px ${NUM_FONT}`;
-    g.fillText('dawnstone', 88, 84);
+    g.fillText('Dawnstone', 88, 88);
+    g.textAlign = 'right';
+    g.fillStyle = 'rgba(143, 245, 220, 0.8)';
+    g.font = `13px ${NUM_FONT}`;
+    g.fillText(`${game.anchoredCount()} anchored`, 318, 88);
+    g.textAlign = 'left';
     g.fillStyle = 'rgba(255, 233, 200, 0.65)';
     g.font = `13px ${NUM_FONT}`;
-    g.fillText(`DAY ${run.day}  ${formatTime(run.time)}`, 34, 112);
+    g.fillText(`DAY ${run.day}  ${formatTime(run.time)}`, 34, 118);
     g.textAlign = 'right';
-    g.fillText(muted ? 'SOUND OFF (M)' : 'M: SOUND', 292, 112);
+    g.fillText(muted ? 'SOUND OFF (M)' : 'M: SOUND', 318, 118);
 
     drawDawnClock(game);
 
     // Top-right: the controls, quietly.
-    const hints = ['A D / arrows  move', 'W / Space  jump', 'hold LMB  mine', 'hold RMB  place', 'F  anchor  (1 stone)', '1-6 / wheel  block', 'P  pause'];
+    const hints = ['A D / arrows  move', 'W / Space  jump', 'hold LMB  mine', 'hold RMB  place', 'F  anchor  (1 stone)', '1-6 / wheel  block', 'P pause   M sound'];
     panel(VIEW.width - 206, 16, 188, 140, 12, 'rgba(26, 18, 38, 0.5)', 'rgba(255, 210, 160, 0.16)');
     g.textAlign = 'left';
     g.fillStyle = 'rgba(255, 233, 200, 0.62)';
@@ -717,7 +768,36 @@ export function createRenderer(canvas) {
         g.fillText(block.name, x + slot / 2, y + slot + 15);
       }
     });
+
+    // Near the dawn, a warm pulse at the screen's edge to pull the eye to the clock.
+    if (run.dawnTimer <= DAWN_WARNING) {
+      const alpha = 0.07 + 0.06 * Math.abs(Math.sin(performance.now() / 190));
+      const pulseEdge = g.createRadialGradient(VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.45, VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.92);
+      pulseEdge.addColorStop(0, 'rgba(255, 150, 90, 0)');
+      pulseEdge.addColorStop(1, `rgba(255, 138, 78, ${alpha})`);
+      g.fillStyle = pulseEdge;
+      g.fillRect(0, 0, VIEW.width, VIEW.height);
+    }
     drawMessage(game);
+  }
+
+  /** A small keycap chip, drawn like a physical key, returning its width for the label beside it. */
+  function keycap(text, x, baseline, accent = false) {
+    g.font = `bold 12px ${NUM_FONT}`;
+    g.textAlign = 'center';
+    const w = Math.max(30, g.measureText(text).width + 18);
+    g.fillStyle = accent ? 'rgba(255, 207, 106, 0.2)' : 'rgba(255, 233, 200, 0.1)';
+    g.strokeStyle = accent ? 'rgba(255, 207, 106, 0.85)' : 'rgba(255, 233, 200, 0.35)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, baseline - 14, w, 24, 6);
+    else g.rect(x, baseline - 14, w, 24);
+    g.fill();
+    g.stroke();
+    g.fillStyle = accent ? '#ffd479' : '#ffe9c8';
+    g.fillText(text, x + w / 2, baseline + 3);
+    g.textAlign = 'left';
+    return w;
   }
 
   function drawTitle(game, best) {
@@ -746,44 +826,89 @@ export function createRenderer(canvas) {
     g.fillText('ISLES OF THE LAST MORNING', VIEW.width / 2, 216);
     g.restore();
 
-    panel(56, 418, 700, 282, 16);
+    panel(48, 330, 736, 340, 18);
     g.textAlign = 'left';
+
+    // The one sentence that says what the game is for.
+    g.fillStyle = 'rgba(255, 207, 106, 0.18)';
+    g.strokeStyle = 'rgba(255, 207, 106, 0.5)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(72, 352, 56, 24, 12);
+    else g.rect(72, 352, 56, 24);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#ffd479';
+    g.font = `bold 11px ${NUM_FONT}`;
+    g.fillText('GOAL', 87, 368);
     g.fillStyle = '#ffe9c8';
-    g.font = `bold 21px ${FONT}`;
-    g.fillText('Gather the eight dawn shards from the floating isles.', 84, 458);
+    g.font = `bold 20px ${FONT}`;
+    g.fillText(`Gather ${SHARDS} dawn shards and reach DAYBREAK.`, 140, 371);
     g.fillStyle = 'rgba(255, 233, 200, 0.8)';
-    g.font = `15px ${FONT}`;
-    g.fillText('Mine the sky-rock and bridge the gaps with what you dig.', 84, 492);
-    g.fillText('Every fall costs a lantern. At dawn the isle rewinds to its first shape.', 84, 514);
-    g.fillStyle = 'rgba(255, 207, 106, 0.9)';
-    g.fillText('Spend Dawnstone (F) to anchor a build: anchored blocks outlive the dawn.', 84, 538);
-    g.fillStyle = 'rgba(255, 233, 200, 0.62)';
+    g.font = `14px ${FONT}`;
+    g.fillText('At dawn the isle rewinds. Blocks you place vanish unless you anchor them.', 74, 402);
+    g.strokeStyle = 'rgba(255, 210, 160, 0.16)';
+    g.beginPath();
+    g.moveTo(74, 424);
+    g.lineTo(758, 424);
+    g.stroke();
+
+    // Movement and the whole toolkit, in two readable columns.
+    const rows = [
+      [['A / D', 'move'], ['W / Space', 'jump']],
+      [['hold LMB', 'mine a block'], ['hold RMB', 'place a block']],
+      [['F', 'anchor a structure (1 Dawnstone)'], ['1-6 / wheel', 'choose block']],
+      [['P', 'pause'], ['M', 'sound on / off']],
+    ];
+    rows.forEach((row, i) => {
+      const y = 456 + i * 33;
+      row.forEach(([keys, label], col) => {
+        const x = 74 + col * 352;
+        const w = keycap(keys, x, y, keys === 'F');
+        g.fillStyle = col === 1 && i === 2 ? '#ffd479' : 'rgba(255, 233, 200, 0.78)';
+        g.font = `14px ${FONT}`;
+        g.fillText(label, x + w + 10, y + 4);
+      });
+    });
+
+    g.fillStyle = 'rgba(143, 245, 220, 0.8)';
     g.font = `13px ${NUM_FONT}`;
-    g.fillText('A / D  move      W / Space  jump      hold LMB  mine', 84, 570);
-    g.fillText('hold RMB  place      F  anchor      P  pause', 84, 592);
-    g.fillText('1 - 6 / wheel  choose block      M  sound', 84, 614);
+    g.fillText('Dawnstone drops from amber ore and from every shard you bring home.', 74, 592);
+    g.fillStyle = 'rgba(255, 233, 200, 0.72)';
+    g.font = `13px ${FONT}`;
+    g.fillText('Every fall costs one of your three lanterns.', 74, 614);
     const pulse = 0.72 + Math.sin(performance.now() / 380) * 0.22;
     g.fillStyle = `rgba(255, 212, 121, ${pulse})`;
     g.font = `bold 24px ${FONT}`;
-    g.fillText('Press Space or click to wake', 84, 648);
+    g.fillText('Press Space or click to wake', 74, 650);
     if (best > 0) {
+      g.textAlign = 'right';
       g.fillStyle = 'rgba(234, 255, 250, 0.55)';
       g.font = `13px ${NUM_FONT}`;
-      g.fillText(`best daybreak  ${formatTime(best)}`, 84, 678);
+      g.fillText(`best daybreak  ${formatTime(best)}`, 758, 650);
     }
   }
 
   function drawPause(game) {
-    g.fillStyle = 'rgba(18, 12, 30, 0.62)';
+    const { run } = game;
+    g.fillStyle = 'rgba(18, 12, 30, 0.66)';
     g.fillRect(0, 0, VIEW.width, VIEW.height);
-    panel(VIEW.width / 2 - 210, 290, 420, 140, 16);
+    panel(VIEW.width / 2 - 290, 250, 580, 220, 18);
     g.textAlign = 'center';
     g.fillStyle = '#ffe9c8';
-    g.font = `bold 46px ${FONT}`;
-    g.fillText('Paused', VIEW.width / 2, 352);
+    g.font = `bold 48px ${FONT}`;
+    g.fillText('PAUSED', VIEW.width / 2, 312);
     g.fillStyle = 'rgba(255, 233, 200, 0.7)';
-    g.font = `17px ${FONT}`;
-    g.fillText('The sky waits. Press P or Space to go on.', VIEW.width / 2, 392);
+    g.font = `16px ${FONT}`;
+    g.fillText('The sky holds its breath. Your build is safe until the dawn.', VIEW.width / 2, 348);
+    g.fillStyle = 'rgba(255, 233, 200, 0.88)';
+    g.font = `15px ${NUM_FONT}`;
+    g.fillText(`DAY ${run.day}   ·   DAWN IN ${formatTime(Math.ceil(run.dawnTimer))}   ·   ${run.shards}/${SHARDS} SHARDS`, VIEW.width / 2, 392);
+    g.fillStyle = '#ffd479';
+    g.fillText(`${game.anchoredCount()} ANCHORED BLOCKS`, VIEW.width / 2, 418);
+    g.fillStyle = 'rgba(255, 212, 121, 0.85)';
+    g.font = `bold 17px ${FONT}`;
+    g.fillText('P or Space to go on      ·      M for sound', VIEW.width / 2, 452);
   }
 
   function drawRewind(game) {
@@ -851,51 +976,61 @@ export function createRenderer(canvas) {
 
   function drawWon(game, best) {
     const { run } = game;
-    g.fillStyle = 'rgba(28, 16, 34, 0.6)';
+    g.fillStyle = 'rgba(28, 16, 34, 0.66)';
     g.fillRect(0, 0, VIEW.width, VIEW.height);
-    const glow = g.createRadialGradient(VIEW.width / 2, 250, 20, VIEW.width / 2, 250, 430);
-    glow.addColorStop(0, 'rgba(255, 210, 140, 0.24)');
+    const glow = g.createRadialGradient(VIEW.width / 2, 250, 20, VIEW.width / 2, 250, 450);
+    glow.addColorStop(0, 'rgba(255, 210, 140, 0.28)');
     glow.addColorStop(1, 'rgba(255, 180, 120, 0)');
     g.fillStyle = glow;
     g.fillRect(0, 0, VIEW.width, VIEW.height);
-    panel(VIEW.width / 2 - 300, 214, 600, 300, 16);
+    panel(VIEW.width / 2 - 320, 196, 640, 340, 18);
     g.textAlign = 'center';
     g.fillStyle = '#ffe6a6';
-    g.font = `bold 62px ${FONT}`;
-    g.fillText('DAYBREAK', VIEW.width / 2, 292);
+    g.font = `bold 64px ${FONT}`;
+    g.fillText('DAYBREAK', VIEW.width / 2, 278);
     g.fillStyle = '#eafffa';
-    g.font = `bold 22px ${FONT}`;
-    g.fillText('Every shard is home. The last morning turns.', VIEW.width / 2, 336);
-    g.fillStyle = 'rgba(255, 233, 200, 0.8)';
-    g.font = `18px ${NUM_FONT}`;
-    g.fillText(`day ${run.day}     ${formatTime(run.time)}     ${run.dug} mined     ${run.placed} placed`, VIEW.width / 2, 380);
-    g.fillText(`falls ${run.falls}     lanterns ${run.lanterns}     anchored ${game.anchoredCount()}`, VIEW.width / 2, 408);
+    g.font = `bold 21px ${FONT}`;
+    g.fillText('The loop breaks. Every shard is home.', VIEW.width / 2, 320);
+    g.fillStyle = 'rgba(255, 233, 200, 0.85)';
+    g.font = `16px ${NUM_FONT}`;
+    g.fillText(`DAY ${run.day}   ·   ${formatTime(run.time)}   ·   ${run.shards}/${SHARDS} SHARDS`, VIEW.width / 2, 360);
+    g.fillStyle = 'rgba(143, 245, 220, 0.75)';
+    g.fillText(`${run.dug} MINED   ·   ${run.placed} PLACED   ·   ${game.anchoredCount()} ANCHORED`, VIEW.width / 2, 388);
+    g.fillStyle = 'rgba(255, 233, 200, 0.62)';
+    g.font = `14px ${NUM_FONT}`;
+    g.fillText(`falls ${run.falls}   ·   lanterns ${run.lanterns}`, VIEW.width / 2, 416);
     if (best > 0) {
       g.fillStyle = 'rgba(234, 255, 250, 0.62)';
-      g.fillText(`best daybreak  ${formatTime(best)}`, VIEW.width / 2, 438);
+      g.fillText(`best daybreak  ${formatTime(best)}`, VIEW.width / 2, 446);
     }
     g.fillStyle = '#ffd479';
     g.font = `bold 22px ${FONT}`;
-    g.fillText('Press Space to wake in a new sky', VIEW.width / 2, 486);
+    g.fillText('Press Space to wake in a new sky', VIEW.width / 2, 494);
   }
 
   function drawLost(game) {
     const { run } = game;
-    g.fillStyle = 'rgba(14, 8, 22, 0.72)';
+    g.fillStyle = 'rgba(14, 8, 22, 0.76)';
     g.fillRect(0, 0, VIEW.width, VIEW.height);
-    panel(VIEW.width / 2 - 300, 230, 600, 268, 16, 'rgba(36, 20, 32, 0.86)', 'rgba(255, 160, 120, 0.3)');
+    panel(VIEW.width / 2 - 310, 210, 620, 322, 18, 'rgba(36, 20, 32, 0.9)', 'rgba(255, 160, 120, 0.32)');
     g.textAlign = 'center';
     g.fillStyle = '#ffb08a';
-    g.font = `bold 50px ${FONT}`;
-    g.fillText('THE DAWN SLIPS AWAY', VIEW.width / 2, 308);
-    g.fillStyle = 'rgba(255, 233, 200, 0.78)';
-    g.font = `18px ${FONT}`;
-    g.fillText('The sky keeps all three lanterns.', VIEW.width / 2, 350);
-    g.font = `18px ${NUM_FONT}`;
-    g.fillText(`${run.shards} of ${SHARDS} shards     day ${formatTime(run.time)}     ${run.dug} mined`, VIEW.width / 2, 392);
+    g.font = `bold 46px ${FONT}`;
+    g.fillText('THE DAWN SLIPS AWAY', VIEW.width / 2, 280);
+    g.fillStyle = 'rgba(255, 233, 200, 0.8)';
+    g.font = `17px ${FONT}`;
+    g.fillText('Your three lanterns are out. The isle keeps the rest.', VIEW.width / 2, 320);
+    g.fillStyle = 'rgba(255, 233, 200, 0.85)';
+    g.font = `16px ${NUM_FONT}`;
+    g.fillText(`DAY ${run.day}   ·   ${run.shards}/${SHARDS} SHARDS   ·   ${formatTime(run.time)}`, VIEW.width / 2, 360);
+    g.fillStyle = 'rgba(143, 245, 220, 0.7)';
+    g.fillText(`${run.dug} MINED   ·   ${run.placed} PLACED   ·   ${game.anchoredCount()} ANCHORED`, VIEW.width / 2, 388);
     g.fillStyle = '#ffd479';
-    g.font = `bold 22px ${FONT}`;
-    g.fillText('Press Space to try a new sky', VIEW.width / 2, 458);
+    g.font = `15px ${FONT}`;
+    g.fillText('Spend Dawnstone (F) on a bridge or tower: anchors outlive the dawn.', VIEW.width / 2, 428);
+    g.fillStyle = '#ffd479';
+    g.font = `bold 21px ${FONT}`;
+    g.fillText('Press Space to try a new sky', VIEW.width / 2, 482);
   }
 
   /** Paint one whole frame of `game` in its current mode. */
@@ -906,6 +1041,19 @@ export function createRenderer(canvas) {
     drawWanderer(game);
     drawParticles(game);
     const { run } = game;
+
+    // A warm flare when a structure is anchored, so the F press lands.
+    if (run.anchorFlash > 0) {
+      const b = game.player.body;
+      const px = (b.x + PLAYER.width / 2) * TILE - game.camera.x;
+      const py = (b.y + PLAYER.height / 2) * TILE - game.camera.y;
+      const flare = g.createRadialGradient(px, py, 8, px, py, 220);
+      flare.addColorStop(0, `rgba(255, 220, 150, ${(run.anchorFlash / 0.45) * 0.3})`);
+      flare.addColorStop(1, 'rgba(255, 200, 120, 0)');
+      g.fillStyle = flare;
+      g.fillRect(px - 220, py - 220, 440, 440);
+    }
+
     if (run.mode === MODE_PLAY) {
       drawAim(game, mouse);
       drawHud(game, muted);

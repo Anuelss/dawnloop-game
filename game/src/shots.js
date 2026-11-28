@@ -90,7 +90,7 @@ export function stageShot(name, game) {
   if (name === 'play') {
     game.run.mode = MODE_PLAY;
     play(game, 0.4);
-    buildBridge(game);
+    const { edge, row } = buildBridge(game);
     anchorHere(game);
     game.run.shards = 2;
     game.run.time = 76;
@@ -100,6 +100,15 @@ export function stageShot(name, game) {
     game.run.messageTime = 6;
     game.particles.sparkle(66, 37);
     game.particles.sparkle(80, 34);
+    // Hold a mine halfway through a bridge block so the frame shows the crack and its progress clock.
+    const tx = edge + 5;
+    const ty = row;
+    const hardness = game.hardness(game.world.get(tx, ty));
+    if (hardness) {
+      game.run.mineTarget = { x: tx, y: ty };
+      game.run.mineProgress = hardness * 0.62;
+      game.shotMouse = { x: (tx + 0.5) * 32 - game.camera.x, y: (ty + 0.5) * 32 - game.camera.y };
+    }
     return 0;
   }
   if (name === 'build') {

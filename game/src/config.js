@@ -14,12 +14,16 @@ export const WORLD = { width: 168, height: 94, skyTop: 10 };
 export const SHARDS = 8;
 /** The three lanterns a wanderer carries: each fall into the void costs one. */
 export const LANTERNS = 3;
-/** Seconds of play before the dawn rewinds the isle. */
-export const DAWN_LENGTH = 75;
+/** Seconds of play before the dawn rewinds the isle: long enough to explore, mine and anchor. */
+export const DAWN_LENGTH = 110;
 /** How long the rewind transition runs, in seconds. */
 export const REWIND_TIME = 2.4;
-/** The last seconds of the cycle, when the HUD warns. */
-export const DAWN_WARNING = 10;
+/** The last seconds of the cycle, when the HUD and the sky warn. */
+export const DAWN_WARNING = 12;
+/** The last seconds, when the warning turns urgent. */
+export const DAWN_URGENT = 5;
+/** Dawnstone earned for each dawn shard brought home. */
+export const SHARD_DAWNSTONE = 1;
 /** The most connected blocks one Dawnstone can anchor at once. */
 export const ANCHOR_MAX = 72;
 
