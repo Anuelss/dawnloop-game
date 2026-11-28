@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAWNLOOP — Isles of the Last Morning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231f1733'/%3E%3Cpath d='M16 5l6 11-6 11-6-11z' fill='%238ff5dc'/%3E%3Cpath d='M16 9v14' stroke='%23eafffa' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #15101f; }
+  body { background: radial-gradient(circle at 50% 40%, #2a1d3d 0%, #15101f 70%); }
+  #game {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; display: block; touch-action: none;
+    image-rendering: pixelated;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="DAWNLOOP: a block sandbox on floating isles at the last dawn. Mine and place blocks, gather eight dawn shards, and keep your three lanterns lit."></canvas>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
